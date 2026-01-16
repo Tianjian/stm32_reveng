@@ -1,0 +1,22 @@
+# STM32 固件逆向分析工具依赖
+
+# 固件解析
+pyelftools>=0.30
+pwntools>=4.12
+binwalk>=2.4
+IntelHex>=2.3
+
+# 反汇编/反编译
+capstone>=5.0
+keystone-engine>=0.9.2
+
+# 静态分析
+angr>=9.2
+networkx>=3.2
+
+# 可视化
+graphviz>=0.20
+rich>=13.0
+
+# 命令行
+click>=8.1
