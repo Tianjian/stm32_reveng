@@ -4,7 +4,9 @@
 
 ## 项目目标
 
-创建一个无需依赖 Ghidra 的轻量级固件分析工具，支持自动化批量分析和灵活扩展。
+创建一个无需依赖 Ghidra 和动态模拟的轻量级固件分析工具，结合静态分析和 LLM 辅助分析，支持自动化批量分析。
+
+> **设计理念**：在 LLM 时代，静态分析 + LLM 理解足以覆盖大部分逆向场景，动态模拟仅在特定时序敏感场景中使用。
 
 ---
 
@@ -12,17 +14,13 @@
 
 ### 编程语言
 
-**Python + Rust 混合**
+**Python（主框架）**
 
-| 层级 | 技术 | 用途 |
-|-----|------|------|
-| 主框架 | Python | 工具脚本、自动化流程 |
-| 核心引擎 | Rust (可选) | 高性能固件解析模块 |
-
-**优势**：
-- Python 生态丰富，快速开发
-- Rust 提升性能，适合大规模固件解析
-- 两者通过 FFI 或 subprocess 集成
+| 优势 | 说明 |
+|-----|------|
+| 生态丰富 | 大量二进制分析库 |
+| 快速开发 | 适合工具脚本 |
+| LLM 集成 | 易于调用 OpenAI/Claude/本地模型 API |
 
 ---
 
@@ -59,10 +57,6 @@
 | 无外部依赖 | 可独立运行 |
 | 高性能 | 适合大规模分析 |
 
-**替代方案**：
-- `keystone-engine` - 汇编引擎（用于补丁生成）
-- `Zydis` - 另一个反汇编引擎选择
-
 ---
 
 ### 静态分析
@@ -71,7 +65,7 @@
 
 | 工具 | 用途 |
 |-----|------|
-| `angr` | CFG 生成、符号执行 |
+| `angr` | CFG 生成、基础符号执行 |
 | `networkx` | 图数据结构（CFG 可视化） |
 
 **符号恢复**
@@ -92,22 +86,90 @@
 
 ---
 
-### 动态分析（可选）
+### LLM 辅助分析（核心创新）
 
-**模拟执行**
+**为什么需要 LLM？**
+
+| 传统动态分析 | LLM 时代 | 优势 |
+|------------|-----------|------|
+| QEMU 模拟耗时 | 静态分析 + LLM 理解 | ⚡ 速度快 100-1000 倍 |
+| 需要编写大量 Hook | LLM 自动识别模式 | 🤖 自动化程度高 |
+| 路径爆炸问题 | 上下文理解能力强 | 🎯 覆盖更全面 |
+| 难以模拟外设 | 代码模式识别即可 | 💰 无需硬件模拟 |
+
+**LLM 功能**
+
+```python
+class LLMAnalyzer:
+    """LLM 辅助分析引擎"""
+
+    def summarize_function(self, asm_code, context):
+        """生成函数摘要"""
+        prompt = f"""
+        分析以下 ARM 汇编代码，生成摘要：
+        {asm_code}
+
+        上下文：{context}
+
+        请识别：
+        1. 函数主要功能
+        2. 使用的寄存器和外设
+        3. 潜在的安全问题
+        """
+        return self.llm.generate(prompt)
+
+    def detect_protocol(self, strings, code_patterns):
+        """检测通信协议"""
+        prompt = f"""
+        基于以下字符串和代码模式，识别通信协议：
+        字符串：{strings}
+        代码特征：{code_patterns}
+        """
+        return self.llm.generate(prompt)
+
+    def generate_report(self, analysis_result):
+        """生成结构化分析报告"""
+        prompt = f"""
+        整合以下分析结果，生成专业报告：
+        {analysis_result}
+
+        报告应包含：
+        1. 固件概述
+        2. 关键功能分析
+        3. 潜在风险点
+        """
+        return self.llm.generate(prompt)
+```
+
+**支持的 LLM**
+
+| LLM | 用途 | 推荐场景 |
+|-----|------|---------|
+| GPT-4 | 强大的代码理解 | 复杂逻辑分析 |
+| Claude | 精确的模式识别 | 协议逆向 |
+| 本地模型 (Llama) | 隐私保护 | 敏感固件分析 |
+
+---
+
+### 动态分析（实验性，可选）
+
+**注意**：动态分析仅在以下场景中使用
+
+| 场景 | 必要性 | 替代方案 |
+|-----|-------|---------|
+| 通用逻辑分析 | ❌ 不需要 | 静态分析 + LLM |
+| 协议逆向 | ❌ 不需要 | 字符串 + 代码模式 + LLM |
+| 漏洞挖掘 | ⚠️ 部分需要 | 静态模式匹配 + LLM |
+| 加密算法识别 | ❌ 不需要 | 常量识别 + SMT 求解器 |
+| **时序敏感攻击** | ✅ 需要 | 真实硬件或精确模拟 |
+| **硬件漏洞利用** | ✅ 需要 | 物理设备 |
+
+**动态分析工具（可选）**
 
 | 工具 | 用途 |
 |-----|------|
 | `QEMU` | ARM Cortex-M 完整仿真 |
 | `Unicorn Engine` | 轻量级 CPU 仿真 |
-| `Panda` | 动态分析框架 |
-
-**调试器**
-
-```bash
-# 硬件调试
-OpenOCD + GDB + pwndbg/gef
-```
 
 ---
 
@@ -128,16 +190,6 @@ OpenOCD + GDB + pwndbg/gef
 | JSON | 结构化数据交换 |
 | Markdown | 生成分析报告 |
 | GraphViz (DOT) | CFG 可视化 |
-
-**图形界面（未来扩展）**
-
-```python
-# 可选：桌面应用
-PyQt / PySide - 跨平台 GUI
-
-# 可选：Web 界面
-FastAPI + Three.js - 在线分析平台
-```
 
 ---
 
@@ -221,25 +273,30 @@ capstone + angr + networkx + regex
 
 ---
 
-### 阶段 4：动态分析（高级，可选）
+### 阶段 4：LLM 辅助分析（核心创新）
 
 ```
-固件 + QEMU 模拟
+反汇编代码 + 字符串 + CFG
    ↓
-加载到虚拟内存
+LLM 理解和总结
    ↓
-Hook 关键函数
+生成智能报告
    ↓
-记录执行流
-   ↓
-分析行为
+交互式问答
 ```
 
 **功能**：
-- [ ] QEMU 仿真支持
-- [ ] 函数 Hook 和记录
-- [ ] 内存访问追踪
-- [ ] 外设模拟（UART, GPIO）
+- [ ] LLM API 集成（OpenAI/Claude/本地模型）
+- [ ] 代码片段智能摘要
+- [ ] 自动生成分析报告
+- [ ] 协议识别
+- [ ] 潜在漏洞检测
+- [ ] 问答系统（针对固件代码提问）
+
+**工具链**：
+```python
+openai + anthropic + ollama (本地模型)
+```
 
 ---
 
@@ -267,9 +324,14 @@ stm32_reveng/
 │   │   ├── strings.py     # 字符串提取
 │   │   ├── symbols.py     # 符号恢复
 │   │   └── peripherals.py # 外设检测
-│   ├── emulation/          # 动态分析（可选）
+│   ├── llm/               # LLM 辅助分析（核心）
 │   │   ├── __init__.py
-│   │   └── unicorn_wrapper.py
+│   │   ├── analyzer.py    # LLM 分析引擎
+│   │   ├── prompts.py     # 提示词模板
+│   │   └── providers.py   # LLM 提供商适配
+│   ├── advanced/          # 高级功能（实验性）
+│   │   ├── __init__.py
+│   │   └── emulation.py  # QEMU/Unicorn 封装
 │   ├── reporters/          # 报告生成
 │   │   ├── __init__.py
 │   │   ├── json_report.py
@@ -302,6 +364,11 @@ keystone-engine>=0.9.2
 angr>=9.2
 networkx>=3.2
 
+# LLM 集成
+openai>=1.0      # OpenAI GPT
+anthropic>=0.18   # Claude
+ollama>=0.1      # 本地模型（可选）
+
 # 可视化
 graphviz>=0.20
 rich>=13.0
@@ -326,28 +393,26 @@ click>=8.1
 
 ## 未来扩展
 
-### 集成 Ghidra（可选）
-
-```python
-# 后期可选集成
-if ghidra_available:
-    decompiled = ghidra_decompile(address)
-    report.add(decompiled)
-```
-
-### Web 界面
-
-```python
-# 在线分析平台
-FastAPI + React/Vue
-```
-
 ### 插件系统
 
 ```python
 # 支持自定义分析插件
 class AnalysisPlugin:
     def analyze(self, firmware): ...
+```
+
+### Web 界面
+
+```python
+# 在线分析平台
+FastAPI + React/Vue + LLM 实时分析
+```
+
+### 本地 LLM 支持
+
+```python
+# 使用 Ollama 运行本地模型
+llm = LLMAnalyzer(provider="ollama", model="llama2:13b")
 ```
 
 ---
@@ -366,7 +431,26 @@ stm32_reveng strings firmware.bin --min-len 4
 
 # 生成控制流图
 stm32_reveng cfg firmware.bin --func 0x08000100 --output cfg.dot
+
+# LLM 辅助分析
+stm32_reveng llm firmware.bin --function 0x08000100 --model gpt-4
+
+# 交互式问答
+stm32_reveng chat firmware.bin
+> 这个函数在做什么？
+> 有哪些安全风险？
 ```
+
+---
+
+## 性能对比
+
+| 分析类型 | 传统动态模拟 | LLM 辅助静态分析 | 速度提升 |
+|---------|------------|----------------|---------|
+| 函数摘要 | 数分钟 | 数秒 | 100-1000x |
+| 协议识别 | 数小时 | 数十秒 | 100x |
+| 符号恢复 | 人工数天 | 自动数十秒 | 10000x |
+| 批量分析 | 不可行 | 完全自动化 | ∞ |
 
 ---
 
