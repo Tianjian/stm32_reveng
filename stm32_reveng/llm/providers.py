@@ -1,140 +1,283 @@
 """
-LLM 提供商适配
-
-支持多种大语言模型提供者，包括 OpenAI、Claude 和本地模型 (Ollama)。
+LLM provider adapters.
 """
 
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Dict, List, Optional
+import json
 
 
 class LLMProvider(ABC):
-    """LLM 提供商基类"""
+    """Abstract base class for LLM providers."""
 
     @abstractmethod
     def generate(self, prompt: str, **kwargs) -> str:
-        """生成文本"""
+        """Generate text from prompt.
+
+        Args:
+            prompt: Input prompt
+            **kwargs: Additional parameters (temperature, max_tokens, etc.)
+
+        Returns:
+            Generated text
+        """
         pass
 
     @abstractmethod
-    def is_available(self) -> bool:
-        """检查提供者是否可用"""
+    def chat(self, messages: List[Dict[str, str]], **kwargs) -> str:
+        """Chat with LLM using message history.
+
+        Args:
+            messages: List of message dicts with 'role' and 'content'
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated response
+        """
         pass
 
 
 class OpenAIProvider(LLMProvider):
-    """OpenAI GPT 提供者"""
+    """OpenAI GPT provider."""
 
-    def __init__(self, api_key: str, model: str = "gpt-4"):
-        self.api_key = api_key
-        self.model = model
-        self._client = None
+    def __init__(self, api_key: str, model: str = "gpt-4", base_url: Optional[str] = None):
+        """Initialize OpenAI provider.
 
-    @property
-    def client(self):
-        """懒加载 OpenAI 客户端"""
-        if self._client is None:
-            try:
-                import openai
-                self._client = openai.OpenAI(api_key=self.api_key)
-            except ImportError:
-                raise RuntimeError("请安装 openai: pip install openai")
-        return self._client
+        Args:
+            api_key: OpenAI API key
+            model: Model name (default: gpt-4)
+            base_url: Optional custom base URL
+        """
+        try:
+            import openai
+            self.client = openai.OpenAI(api_key=api_key, base_url=base_url)
+            self.model = model
+        except ImportError:
+            raise ImportError("OpenAI package not installed. Install with: pip install openai")
 
-    def generate(self, prompt: str, **kwargs) -> str:
-        """使用 OpenAI 生成文本"""
+    def generate(self, prompt: str, temperature: float = 0.3, max_tokens: int = 2000, **kwargs) -> str:
+        """Generate text from prompt.
+
+        Args:
+            prompt: Input prompt
+            temperature: Sampling temperature
+            max_tokens: Maximum tokens to generate
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated text
+        """
+        # Default to non-streaming mode for compatibility
+        if 'stream' not in kwargs:
+            kwargs['stream'] = False
+
         response = self.client.chat.completions.create(
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
+            temperature=temperature,
+            max_tokens=max_tokens,
             **kwargs
         )
         return response.choices[0].message.content
 
-    def is_available(self) -> bool:
-        """检查 OpenAI 是否可用"""
-        try:
-            import openai
-            return True
-        except ImportError:
-            return False
+    def chat(self, messages: List[Dict[str, str]], temperature: float = 0.3, **kwargs) -> str:
+        """Chat with LLM.
+
+        Args:
+            messages: Message history
+            temperature: Sampling temperature
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated response
+        """
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=temperature,
+            **kwargs
+        )
+        return response.choices[0].message.content
 
 
 class ClaudeProvider(LLMProvider):
-    """Anthropic Claude 提供者"""
+    """Anthropic Claude provider."""
 
     def __init__(self, api_key: str, model: str = "claude-3-opus-20240229"):
-        self.api_key = api_key
-        self.model = model
-        self._client = None
+        """Initialize Claude provider.
 
-    @property
-    def client(self):
-        """懒加载 Anthropic 客户端"""
-        if self._client is None:
-            try:
-                import anthropic
-                self._client = anthropic.Anthropic(api_key=self.api_key)
-            except ImportError:
-                raise RuntimeError("请安装 anthropic: pip install anthropic")
-        return self._client
+        Args:
+            api_key: Anthropic API key
+            model: Model name (default: claude-3-opus-20240229)
+        """
+        try:
+            import anthropic
+            self.client = anthropic.Anthropic(api_key=api_key)
+            self.model = model
+        except ImportError:
+            raise ImportError("Anthropic package not installed. Install with: pip install anthropic")
 
-    def generate(self, prompt: str, **kwargs) -> str:
-        """使用 Claude 生成文本"""
-        response = self._client.messages.create(
+    def generate(self, prompt: str, max_tokens: int = 2000, **kwargs) -> str:
+        """Generate text from prompt.
+
+        Args:
+            prompt: Input prompt
+            max_tokens: Maximum tokens to generate
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated text
+        """
+        message = self.client.messages.create(
             model=self.model,
-            max_tokens=4096,
+            max_tokens=max_tokens,
             messages=[{"role": "user", "content": prompt}],
             **kwargs
         )
-        return response.content[0].text
+        return message.content[0].text
 
-    def is_available(self) -> bool:
-        """检查 Claude 是否可用"""
-        try:
-            import anthropic
-            return True
-        except ImportError:
-            return False
+    def chat(self, messages: List[Dict[str, str]], max_tokens: int = 2000, **kwargs) -> str:
+        """Chat with LLM.
+
+        Args:
+            messages: Message history
+            max_tokens: Maximum tokens to generate
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated response
+        """
+        # Convert messages to Claude format
+        claude_messages = []
+        for msg in messages:
+            claude_messages.append({"role": msg["role"], "content": msg["content"]})
+
+        message = self.client.messages.create(
+            model=self.model,
+            max_tokens=max_tokens,
+            messages=claude_messages,
+            **kwargs
+        )
+        return message.content[0].text
 
 
 class OllamaProvider(LLMProvider):
-    """Ollama 本地模型提供者"""
+    """Ollama local LLM provider."""
 
-    def __init__(self, base_url: str = "http://localhost:11434", model: str = "llama2"):
-        self.base_url = base_url
-        self.model = model
-        self._client = None
+    def __init__(self, model: str = "llama2:13b", base_url: str = "http://localhost:11434"):
+        """Initialize Ollama provider.
 
-    @property
-    def client(self):
-        """懒加载 Ollama 客户端"""
-        if self._client is None:
-            try:
-                import requests
-                self._client = requests
-            except ImportError:
-                raise RuntimeError("请安装 requests: pip install requests")
-        return self._client
+        Args:
+            model: Model name (default: llama2:13b)
+            base_url: Ollama server URL
+        """
+        try:
+            import ollama
+            self.client = ollama.Client(host=base_url)
+            self.model = model
+        except ImportError:
+            raise ImportError("Ollama package not installed. Install with: pip install ollama")
 
     def generate(self, prompt: str, **kwargs) -> str:
-        """使用 Ollama 生成本地文本"""
-        response = self.client.post(
-            f"{self.base_url}/api/generate",
-            json={
-                "model": self.model,
-                "prompt": prompt,
-                "stream": False,
-                **kwargs
-            }
-        )
-        response.raise_for_status()
-        return response.json()["response"]
+        """Generate text from prompt.
 
-    def is_available(self) -> bool:
-        """检查 Ollama 是否可用"""
+        Args:
+            prompt: Input prompt
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated text
+        """
+        response = self.client.generate(
+            model=self.model,
+            prompt=prompt,
+            **kwargs
+        )
+        return response['response']
+
+    def chat(self, messages: List[Dict[str, str]], **kwargs) -> str:
+        """Chat with LLM.
+
+        Args:
+            messages: Message history
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated response
+        """
+        # Ollama chat API
+        response = self.client.chat(
+            model=self.model,
+            messages=messages,
+            **kwargs
+        )
+        return response['message']['content']
+
+
+class GenericAPIProvider(LLMProvider):
+    """Generic OpenAI-compatible API provider."""
+
+    def __init__(self, api_url: str, api_key: str, model: str):
+        """Initialize generic API provider.
+
+        Args:
+            api_url: API base URL (e.g., https://api.openai.com/v1)
+            api_key: API key for authentication
+            model: Model name
+        """
         try:
-            import requests
-            response = requests.get(f"{self.base_url}/api/tags")
-            return response.status_code == 200
-        except Exception:
-            return False
+            import openai
+            # If URL contains /chat/completions, remove it to avoid duplicate path
+            if '/chat/completions' in api_url:
+                api_url = api_url.split('/chat/completions')[0]
+            self.client = openai.OpenAI(
+                api_key=api_key,
+                base_url=api_url
+            )
+            self.model = model
+        except ImportError:
+            raise ImportError("OpenAI package not installed. Install with: pip install openai")
+
+    def generate(self, prompt: str, temperature: float = 0.3, max_tokens: int = 2000, **kwargs) -> str:
+        """Generate text from prompt.
+
+        Args:
+            prompt: Input prompt
+            temperature: Sampling temperature
+            max_tokens: Maximum tokens to generate
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated text
+        """
+        # Default to non-streaming mode for compatibility
+        if 'stream' not in kwargs:
+            kwargs['stream'] = False
+
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **kwargs
+        )
+        return response.choices[0].message.content
+
+    def chat(self, messages: List[Dict[str, str]], temperature: float = 0.3, **kwargs) -> str:
+        """Chat with LLM.
+
+        Args:
+            messages: Message history
+            temperature: Sampling temperature
+            **kwargs: Additional parameters
+
+        Returns:
+            Generated response
+        """
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=temperature,
+            **kwargs
+        )
+        return response.choices[0].message.content

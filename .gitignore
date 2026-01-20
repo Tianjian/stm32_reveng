@@ -1,0 +1,39 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Generated files
+*.asm
+strings.txt
+generated_firmware_ref.c
+output.asm
+config.ini
+
+# Distribution
+dist/
+build/
+*.egg-info/
+
+# Documentation
+*.md
+!README.md
+!DESIGN.md
+!USAGE.md

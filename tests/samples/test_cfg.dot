@@ -1,0 +1,8 @@
+digraph "func_0x08000100" {
+  node [shape=box, fontname="Courier"];
+  rankdir=TB;
+
+  "0x08000100" [label="0x08000100\n6 instrs"];
+  "0x08000110" [label="0x08000110\n1 instrs"];
+
+}

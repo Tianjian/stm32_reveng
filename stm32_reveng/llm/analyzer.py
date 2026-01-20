@@ -1,181 +1,188 @@
 """
-LLM 辅助分析引擎
-
-使用大语言模型理解和分析固件代码。
+LLM-assisted analysis engine.
 """
 
 from typing import Dict, List, Optional
-from .providers import LLMProvider, OpenAIProvider, ClaudeProvider, OllamaProvider
+import json
+
+from .providers import LLMProvider, OpenAIProvider, ClaudeProvider, OllamaProvider, GenericAPIProvider
+from .prompts import PromptTemplates
 
 
 class LLMAnalyzer:
-    """LLM 辅助分析器"""
+    """LLM-assisted firmware analyzer."""
 
-    def __init__(self, provider: Optional[LLMProvider] = None):
-        """
-        初始化 LLM 分析器
+    def __init__(self, provider: str = "openai", **kwargs):
+        """Initialize LLM analyzer.
 
         Args:
-            provider: LLM 提供者实例，如果为 None 则尝试自动检测
+            provider: Provider name ('openai', 'claude', 'ollama', 'generic')
+            **kwargs: Provider-specific arguments (api_key, model, api_url, etc.)
         """
-        if provider is None:
-            self.provider = self._auto_detect_provider()
+        self.provider_name = provider.lower()
+
+        # Extract LLM settings from kwargs with defaults
+        self.max_tokens = kwargs.pop('max_tokens', 4000)
+        self.temperature = kwargs.pop('temperature', 0.3)
+
+        # Extract hardware information from kwargs
+        self.hardware_info = {
+            'processor_model': kwargs.pop('processor_model', 'Unknown'),
+            'hardware_description': kwargs.pop('hardware_description', ''),
+        }
+
+        if self.provider_name == "openai":
+            self.llm = OpenAIProvider(**kwargs)
+        elif self.provider_name == "claude":
+            self.llm = ClaudeProvider(**kwargs)
+        elif self.provider_name == "ollama":
+            self.llm = OllamaProvider(**kwargs)
+        elif self.provider_name == "generic":
+            self.llm = GenericAPIProvider(**kwargs)
         else:
-            self.provider = provider
+            raise ValueError(f"Unsupported provider: {provider}")
 
-    def _auto_detect_provider(self) -> LLMProvider:
-        """自动检测可用的 LLM 提供者"""
-        # 优先级：OpenAI > Claude > Ollama
-        providers = [
-            ('openai', lambda: OpenAIProvider(api_key="")),
-            ('anthropic', lambda: ClaudeProvider(api_key="")),
-            ('ollama', lambda: OllamaProvider())
-        ]
-
-        for name, provider_func in providers:
-            try:
-                provider = provider_func()
-                if provider.is_available():
-                    print(f"✓ 使用 LLM 提供者: {name}")
-                    return provider
-            except Exception:
-                continue
-
-        raise RuntimeError("未找到可用的 LLM 提供者，请配置 API 密钥或安装 Ollama")
+        self.prompts = PromptTemplates()
+        self.conversation_history: List[Dict[str, str]] = []
 
     def summarize_function(self, asm_code: str, context: Dict) -> str:
-        """
-        生成函数摘要
+        """Generate function summary.
 
         Args:
-            asm_code: ARM 汇编代码
-            context: 上下文信息（寄存器、外设等）
+            asm_code: Assembly code
+            context: Context information
 
         Returns:
-            函数摘要文本
+            Function summary
         """
-        prompt = f"""分析以下 ARM 汇编代码，生成详细摘要：
-
-```asm
-{asm_code}
-```
-
-上下文信息：
-- 寄存器：{context.get('registers', 'N/A')}
-- 外设访问：{context.get('peripherals', 'N/A')}
-- 相关字符串：{context.get('strings', 'N/A')}
-
-请识别：
-1. 函数主要功能（1-2 句话）
-2. 使用的寄存器和外设
-3. 输入参数和返回值（如果有）
-4. 潜在的安全问题（如缓冲区溢出、整数溢出等）
-"""
-
-        return self.provider.generate(prompt)
+        # Add hardware information to context
+        context_with_hardware = {**context, **self.hardware_info}
+        prompt = self.prompts.function_summary(asm_code, context_with_hardware)
+        return self.llm.generate(prompt)
 
     def detect_protocol(self, strings: List[str], code_patterns: List[str]) -> str:
-        """
-        检测通信协议
+        """Detect communication protocols.
 
         Args:
-            strings: 提取的字符串列表
-            code_patterns: 代码特征列表
+            strings: Extracted strings
+            code_patterns: Code patterns
 
         Returns:
-            协议识别结果
+            Protocol analysis
         """
-        prompt = f"""基于以下固件特征，识别使用的通信协议：
+        prompt = self.prompts.protocol_detection(strings, code_patterns)
+        return self.llm.generate(prompt)
 
-字符串示例：
-{', '.join(strings[:20])}
-
-代码特征：
-{', '.join(code_patterns[:10])}
-
-请识别：
-1. 主要使用的通信协议（如 UART、SPI、I2C、CAN、USB、Modbus 等）
-2. 协议特征和参数
-3. 潜在的命令格式
-"""
-
-        return self.provider.generate(prompt)
-
-    def generate_report(self, analysis_result: Dict) -> str:
-        """
-        生成结构化分析报告
+    def scan_vulnerabilities(self, asm_code: str, context: Dict) -> str:
+        """Scan for vulnerabilities.
 
         Args:
-            analysis_result: 分析结果字典
+            asm_code: Assembly code
+            context: Context information
 
         Returns:
-            Markdown 格式的报告
+            Vulnerability report
         """
-        prompt = f"""整合以下固件分析结果，生成专业的 Markdown 报告：
+        prompt = self.prompts.vulnerability_scan(asm_code, context)
+        return self.llm.generate(prompt)
 
-固件信息：
-{analysis_result.get('firmware_info', 'N/A')}
-
-函数列表：
-{analysis_result.get('functions', 'N/A')}
-
-字符串提取：
-{analysis_result.get('strings', 'N/A')}
-
-外设使用：
-{analysis_result.get('peripherals', 'N/A')}
-
-报告应包含：
-1. 固件概述（架构、大小、功能）
-2. 关键功能分析（重要函数和逻辑）
-3. 安全风险评估（潜在漏洞点）
-4. 建议和下一步行动
-"""
-
-        return self.provider.generate(prompt)
-
-    def analyze_function_call_graph(self, call_graph: str) -> str:
-        """
-        分析函数调用图
+    def generate_report(self, analysis_results: Dict) -> str:
+        """Generate comprehensive analysis report.
 
         Args:
-            call_graph: 调用图的文本表示
+            analysis_results: Analysis results from all modules
 
         Returns:
-            调用关系分析
+            Markdown report
         """
-        prompt = f"""分析以下函数调用图：
+        prompt = self.prompts.generate_report(analysis_results)
+        return self.llm.generate(prompt)
 
-```
-{call_graph}
-```
-
-请识别：
-1. 关键函数（如 init、main、处理函数）
-2. 潜在的执行流程
-3. 异常路径或死循环风险
-"""
-
-        return self.provider.generate(prompt)
-
-    def ask(self, question: str, context: Dict) -> str:
-        """
-        问答系统
+    def ask_question(self, asm_code: str, question: str, use_history: bool = True) -> str:
+        """Ask a question about code.
 
         Args:
-            question: 用户问题
-            context: 固件上下文
+            asm_code: Assembly code
+            question: User question
+            use_history: Whether to use conversation history
 
         Returns:
-            答案
+            Answer
         """
-        prompt = f"""作为固件分析专家，回答以下问题：
+        prompt = self.prompts.code_explanation(asm_code, question)
 
-问题：{question}
+        if use_history and self.conversation_history:
+            messages = self.conversation_history + [{"role": "user", "content": prompt}]
+            response = self.llm.chat(messages)
+        else:
+            response = self.llm.generate(prompt)
 
-固件上下文：
-{context}
+        # Update history
+        self.conversation_history.append({"role": "user", "content": prompt})
+        self.conversation_history.append({"role": "assistant", "content": response})
 
-请提供准确、详细的回答。"""
+        return response
 
-        return self.provider.generate(prompt)
+    def reconstruct_c(self, asm_code: str, strings: List[str]) -> str:
+        """Reconstruct assembly to C-like pseudocode.
+
+        Args:
+            asm_code: Assembly code
+            strings: String references
+
+        Returns:
+            C-like pseudocode
+        """
+        prompt = self.prompts.function_reconstruction(asm_code, strings, self.hardware_info)
+        return self.llm.generate(prompt, max_tokens=self.max_tokens)
+
+    def suggest_patch(self, target_addr: int, original_bytes: bytes, description: str) -> str:
+        """Suggest binary patch.
+
+        Args:
+            target_addr: Target address
+            original_bytes: Original bytes
+            description: What needs to be changed
+
+        Returns:
+            Patch suggestion
+        """
+        prompt = self.prompts.binary_patching(target_addr, original_bytes, description)
+        return self.llm.generate(prompt)
+
+    def analyze_batch(self, functions: List[Dict]) -> Dict[str, str]:
+        """Analyze multiple functions in batch.
+
+        Args:
+            functions: List of function dictionaries with 'asm' and 'context'
+
+        Returns:
+            Dictionary mapping function name to summary
+        """
+        results = {}
+
+        for func in functions:
+            try:
+                name = func.get('name', hex(func.get('address', 0)))
+                asm = func.get('asm', '')
+                context = func.get('context', {})
+
+                summary = self.summarize_function(asm, context)
+                results[name] = summary
+            except Exception as e:
+                func_name = func.get('name', 'unknown')
+                results[func_name] = f"Error: {str(e)}"
+
+        return results
+
+    def clear_history(self) -> None:
+        """Clear conversation history."""
+        self.conversation_history = []
+
+    def get_history(self) -> List[Dict[str, str]]:
+        """Get conversation history.
+
+        Returns:
+            List of message dictionaries
+        """
+        return self.conversation_history.copy()

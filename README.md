@@ -351,23 +351,25 @@ stm32_reveng/
 
 ```txt
 # 固件解析
-pyelftools>=0.30
-pwntools>=4.12
-binwalk>=2.4
+pyelftools>=0.29
 IntelHex>=2.3
+
+# binwalk (可选，通过系统包管理器或 pip 安装)
+# Ubuntu/Debian: sudo apt install binwalk
+# macOS: brew install binwalk
+# pip: pip install binwalk
 
 # 反汇编
 capstone>=5.0
-keystone-engine>=0.9.2
 
 # 静态分析
 angr>=9.2
-networkx>=3.2
+networkx>=3.0
 
-# LLM 集成
+# LLM 集成（可选）
 openai>=1.0      # OpenAI GPT
 anthropic>=0.18   # Claude
-ollama>=0.1      # 本地模型（可选）
+ollama>=0.1      # 本地模型
 
 # 可视化
 graphviz>=0.20
@@ -375,6 +377,9 @@ rich>=13.0
 
 # 命令行
 click>=8.1
+
+# 动态模拟（可选，实验性）
+unicorn>=2.0
 ```
 
 ---
@@ -420,25 +425,38 @@ llm = LLMAnalyzer(provider="ollama", model="llama2:13b")
 ## 使用示例
 
 ```bash
+# 使用虚拟环境中的 Python
+/home/toby/Code/venv_reveng/bin/python cli.py analyze firmware.bin
+
+# 或先激活虚拟环境
+source /home/toby/Code/venv_reveng/bin/activate
+
 # 基础分析
-stm32_reveng analyze firmware.bin
+python cli.py analyze firmware.bin
 
 # 生成详细报告
-stm32_reveng analyze firmware.bin --report json --output report.json
+python cli.py analyze firmware.bin --report json --output report.json
 
 # 字符串提取
-stm32_reveng strings firmware.bin --min-len 4
+python cli.py strings firmware.bin --min-len 4
 
 # 生成控制流图
-stm32_reveng cfg firmware.bin --func 0x08000100 --output cfg.dot
+python cli.py cfg firmware.bin --address 0x08000100 --output cfg.dot
 
-# LLM 辅助分析
-stm32_reveng llm firmware.bin --function 0x08000100 --model gpt-4
+# LLM 辅助分析（OpenAI）
+python cli.py llm firmware.bin --llm openai --address 0x08000100
+
+# LLM 辅助分析（通用 API，如 DeepSeek）
+python cli.py llm firmware.bin --llm generic --api-url https://api.deepseek.com/v1 --api-key YOUR_KEY --llm-model deepseek-chat --address 0x08000100
+
+# **反编译为 C 语言**
+python cli.py decompile firmware.bin --llm openai --address 0x08000100 --output decompiled.c
 
 # 交互式问答
-stm32_reveng chat firmware.bin
+python cli.py chat firmware.bin --llm openai
 > 这个函数在做什么？
 > 有哪些安全风险？
+> 能否生成 C 代码？
 ```
 
 ---
@@ -451,6 +469,211 @@ stm32_reveng chat firmware.bin
 | 协议识别 | 数小时 | 数十秒 | 100x |
 | 符号恢复 | 人工数天 | 自动数十秒 | 10000x |
 | 批量分析 | 不可行 | 完全自动化 | ∞ |
+
+---
+
+## 配置方法
+
+### 环境配置
+
+#### 1. 创建虚拟环境
+
+```bash
+# 创建虚拟环境
+python3 -m venv /home/toby/Code/venv_reveng
+
+# 激活虚拟环境
+source /home/toby/Code/venv_reveng/bin/activate  # Linux/Mac
+# 或
+/home/toby/Code/venv_reveng/bin/Scripts/activate  # Windows
+```
+
+#### 2. 安装 Python 依赖
+
+```bash
+# 安装核心依赖（使用虚拟环境中的 pip）
+pip install -r requirements.txt
+
+# 或直接使用虚拟环境的 python
+/home/toby/Code/venv_reveng/bin/pip install -r requirements.txt
+```
+
+#### 2. LLM API 配置（可选）
+
+**OpenAI:**
+```bash
+export OPENAI_API_KEY="sk-..."
+```
+
+**Anthropic Claude:**
+```bash
+export ANTHROPIC_API_KEY="sk-ant-..."
+```
+
+**Ollama（本地模型）:**
+```bash
+# 启动 Ollama 服务
+ollama serve
+
+# 拉取模型
+ollama pull llama2:13b
+ollama pull codellama:7b
+```
+
+**通用 OpenAI 兼容 API:**
+```bash
+# 通过命令行参数
+python cli.py decompile firmware.bin --llm generic --api-url https://api.example.com/v1 --api-key YOUR_KEY --llm-model MODEL_NAME
+
+# 支持的服务：
+# - DeepSeek: https://api.deepseek.com/v1
+# - 智谱 AI: https://open.bigmodel.cn/api/paas/v4
+# - 其他兼容 OpenAI API 的服务
+```
+
+#### 3. 系统工具（可选）
+
+```bash
+# binwalk - 固件文件系统提取
+sudo apt install binwalk    # Ubuntu/Debian
+brew install binwalk         # macOS
+
+# graphviz - CFG 可视化
+sudo apt install graphviz    # Ubuntu/Debian
+brew install graphviz        # macOS
+```
+
+### 配置文件
+
+项目支持通过环境变量或配置文件设置参数：
+
+```bash
+# 环境变量配置
+export STM32_REVENG_LLM_PROVIDER="openai"
+export STM32_REVENG_LLM_MODEL="gpt-4"
+export STM32_REVENG_API_TIMEOUT=60
+```
+
+---
+
+## 测试方法
+
+### 快速测试脚本（推荐）
+
+```bash
+# 运行快速测试
+bash tests/run_tests.sh
+```
+
+测试脚本会自动：
+1. 检查依赖
+2. 创建测试固件
+3. 测试各个 CLI 命令
+4. 生成测试输出
+
+### 手动测试
+
+#### 1. 固件解析测试
+
+```bash
+# 创建测试固件
+python tests/create_test_firmware.py
+
+# Binary 格式
+python cli.py analyze tests/samples/test_firmware.bin
+
+# Intel Hex 格式
+python cli.py analyze tests/samples/test_firmware.hex
+```
+
+#### 2. 静态分析测试
+
+```bash
+# 字符串提取
+python cli.py strings tests/samples/test_firmware.bin --output strings.txt
+head -20 strings.txt
+
+# CFG 生成
+python cli.py cfg tests/samples/test_firmware.bin --address 0x08000100 --output cfg.dot
+
+# 可选: 转换为图片（需要 graphviz）
+dot -Tpng cfg.dot -o cfg.png
+```
+
+#### 3. LLM 分析测试（可选）
+
+```bash
+# 函数摘要
+export OPENAI_API_KEY="sk-..."
+python cli.py llm tests/samples/test_firmware.bin --llm openai --address 0x08000100
+
+# 交互式问答
+python cli.py chat tests/samples/test_firmware.bin --llm openai
+```
+
+#### 4. Generic LLM API 测试
+
+使用测试脚本验证 Generic API Provider 配置：
+
+```bash
+# 交互式配置测试
+python test_generic_llm.py --interactive
+
+# 命令行参数测试（以 DeepSeek 为例）
+python test_generic_llm.py \
+  --api-url https://api.deepseek.com \
+  --api-key YOUR_API_KEY \
+  --model deepseek-chat
+
+# 环境变量测试
+export GENERIC_API_URL="https://api.deepseek.com"
+export GENERIC_API_KEY="your_api_key"
+export GENERIC_MODEL="deepseek-chat"
+python test_generic_llm.py
+
+# 详细输出模式
+python test_generic_llm.py \
+  --api-url https://api.deepseek.com \
+  --api-key YOUR_API_KEY \
+  --model deepseek-chat \
+  --verbose
+
+# 使用自定义测试提示词
+python test_generic_llm.py \
+  --api-url https://api.deepseek.com \
+  --api-key YOUR_API_KEY \
+  --model deepseek-chat \
+  --test-prompt "分析以下汇编代码并生成 C 语言实现"
+```
+
+**常见 OpenAI 兼容 API 配置示例：**
+
+| 服务商 | API URL | 模型示例 |
+|--------|---------|----------|
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat`, `deepseek-coder` |
+| 智谱 AI (GLM) | `https://open.bigmodel.cn/api/paas/v4/` | `glm-4`, `glm-3-turbo` |
+| Moonshot (Kimi) | `https://api.moonshot.cn/v1` | `moonshot-v1-8k`, `moonshot-v1-32k` |
+| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-turbo`, `qwen-plus` |
+
+### 单元测试（可选）
+
+如需运行单元测试，先安装 pytest：
+
+```bash
+# 安装 pytest
+pip install pytest
+
+# 运行测试
+python -m pytest tests/
+```
+
+### 测试固件样本
+
+测试固件通过脚本生成，包含：
+- STM32 向量表结构
+- 模拟 Thumb 指令
+- 测试字符串
+- 多个函数示例
 
 ---
 

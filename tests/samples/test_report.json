@@ -1,0 +1,105 @@
+{
+  "firmware": {
+    "filepath": "tests/samples/test_firmware.bin",
+    "format": "bin",
+    "architecture": "ARM",
+    "size": 4099,
+    "entry_point": 134217984,
+    "sections": 1,
+    "symbols": 0,
+    "metadata": {
+      "vector_table_valid": true,
+      "initial_sp": 536875008,
+      "reset_handler": 134217984,
+      "detected_series": "STM32F1",
+      "confidence": 80,
+      "evidence": [
+        "Valid vector table found",
+        "Initial SP: 0x20001000",
+        "Reset handler: 0x08000100",
+        "Vector table matches STM32F1 pattern",
+        "STM32 HAL detected: HAL_Init"
+      ],
+      "vector_table": {
+        "valid": true,
+        "stack_ptr": 536875008,
+        "reset_handler": 134217984
+      },
+      "uses_hal": true,
+      "hal_version": null
+    }
+  },
+  "analysis": {
+    "strings": [
+      {
+        "address": 134218030,
+        "offset": 302,
+        "value": "STM32 Test Firmware v1.0",
+        "encoding": "ascii",
+        "length": 24
+      },
+      {
+        "address": 134218055,
+        "offset": 327,
+        "value": "UART initialized at 115200 baud",
+        "encoding": "ascii",
+        "length": 31
+      },
+      {
+        "address": 134218087,
+        "offset": 359,
+        "value": "SPI1 ready",
+        "encoding": "ascii",
+        "length": 10
+      },
+      {
+        "address": 134218098,
+        "offset": 370,
+        "value": "I2C1 scanning...",
+        "encoding": "ascii",
+        "length": 16
+      },
+      {
+        "address": 134218115,
+        "offset": 387,
+        "value": "Error: Timeout",
+        "encoding": "ascii",
+        "length": 14
+      },
+      {
+        "address": 134218130,
+        "offset": 402,
+        "value": "HAL_Init",
+        "encoding": "ascii",
+        "length": 8
+      }
+    ],
+    "functions": [
+      {
+        "total_instructions": 4,
+        "basic_blocks": 1,
+        "edges": 0,
+        "cyclomatic_complexity": 1,
+        "instruction_types": {
+          "asrs": 1,
+          "movs": 1,
+          "lsls": 1,
+          "lsrs": 1
+        },
+        "patterns": [
+          "small_function",
+          "leaf_function"
+        ],
+        "entry_point": 134217728,
+        "exit_points": [
+          134217728
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "tool": "stm32_reveng",
+    "version": "0.1.0",
+    "approach": "static_analysis + LLM (no dynamic simulation)"
+  }
+}

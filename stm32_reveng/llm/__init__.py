@@ -1,10 +1,12 @@
-"""
-LLM 辅助分析模块
-
-提供基于大语言模型的固件代码理解和分析功能。
-"""
+"""LLM-assisted analysis modules."""
 
 from .analyzer import LLMAnalyzer
-from .providers import LLMProvider, OpenAIProvider, ClaudeProvider, OllamaProvider
+from .providers import OpenAIProvider, ClaudeProvider, OllamaProvider, GenericAPIProvider
 
-__all__ = ['LLMAnalyzer', 'LLMProvider', 'OpenAIProvider', 'ClaudeProvider', 'OllamaProvider']
+__all__ = [
+    "LLMAnalyzer",
+    "OpenAIProvider",
+    "ClaudeProvider",
+    "OllamaProvider",
+    "GenericAPIProvider",
+]
